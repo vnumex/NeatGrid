@@ -104,6 +104,7 @@ object GameToolFilter {
             "com.unbrokensoftware.launchbox",
             "net.floatingpoint.android.arcbrowser",
             "com.k2.consolelauncher",
+            "rip.moth.cocoonshell",
             "com.google.android.play.games",
             "com.samsung.android.game.gamehome",
             "com.samsung.android.game.gametools",

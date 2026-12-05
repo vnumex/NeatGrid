@@ -102,7 +102,7 @@ class GameDetectorTest {
             AppCandidate(
                 packageName = "com.example.customunity",
                 label = "Custom Unity Game",
-                metaDataKeys = setOf("unity.build-id")
+                metaDataKeys = setOf("unity.splash-mode")
             ),
             AppCandidate(
                 packageName = "com.example.unrealport",
@@ -311,6 +311,49 @@ class GameDetectorTest {
                 )
             )
         }
+    }
+
+    @Test
+    fun rejectsNonGameAppsWithEmbeddedUnityOrOemNamespaces() {
+        assertFalse(
+            GameDetector.isGame(
+                AppCandidate(
+                    packageName = "com.samsung.android.oneconnect",
+                    label = "SmartThings",
+                    category = AppCategory.UNDEFINED,
+                    metaDataKeys = setOf("unityplayer.SkipPermissionsDialog")
+                )
+            )
+        )
+        assertFalse(
+            GameDetector.isGame(
+                AppCandidate(
+                    packageName = "com.example.furniturear",
+                    label = "Room Planner",
+                    category = AppCategory.UNDEFINED,
+                    metaDataKeys = setOf("unityplayer.SkipPermissionsDialog", "unity.build-id")
+                )
+            )
+        )
+        assertFalse(
+            GameDetector.isGame(
+                AppCandidate(
+                    packageName = "com.samsung.android.oneconnect",
+                    label = "SmartThings",
+                    category = AppCategory.UNDEFINED,
+                    nativeLibraries = setOf("libunity.so")
+                )
+            )
+        )
+        assertFalse(
+            GameDetector.isGame(
+                AppCandidate(
+                    packageName = "rip.moth.cocoonshell",
+                    label = "Cocoon",
+                    category = AppCategory.GAME
+                )
+            )
+        )
     }
 
     @Test

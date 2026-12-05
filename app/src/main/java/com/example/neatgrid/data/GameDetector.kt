@@ -45,9 +45,23 @@ object GameDetector {
 
     private val gameMetaDataExactKeys = setOf(
         "com.google.android.gms.games.app_id",
-        "unity.build-id",
-        "unity.splash-mode",
-        "unityplayer.skippermissionsdialog"
+        "unity.splash-mode"
+    )
+
+    private val oemVendorPrefixes = listOf(
+        "com.samsung.",
+        "com.sec.android.",
+        "com.android.",
+        "com.google.android.",
+        "com.miui.",
+        "com.xiaomi.",
+        "com.oplus.",
+        "com.coloros.",
+        "com.oneplus.",
+        "com.huawei.",
+        "com.motorola.",
+        "com.sonymobile.",
+        "com.lge."
     )
 
     private val gameMetaDataPrefixes = listOf(
@@ -90,7 +104,14 @@ object GameDetector {
     }
 
     fun canUseHeuristicDetection(candidate: AppCandidate): Boolean {
-        return !candidate.isSystemApp && candidate.category == AppCategory.UNDEFINED
+        return !candidate.isSystemApp &&
+            candidate.category == AppCategory.UNDEFINED &&
+            !isOemVendorPackage(candidate.packageName)
+    }
+
+    private fun isOemVendorPackage(packageName: String): Boolean {
+        val normalized = packageName.lowercase(Locale.ROOT)
+        return oemVendorPrefixes.any { normalized.startsWith(it) }
     }
 
     fun hasEmulatorNativeLibrary(nativeLibraries: Set<String>): Boolean {

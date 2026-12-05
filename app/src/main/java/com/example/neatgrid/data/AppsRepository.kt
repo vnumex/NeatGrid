@@ -21,25 +21,114 @@ class AppsRepository(private val context: Context) {
     }
 
     fun getInstalledGames(packageNames: Set<String>): List<AppInfo> {
-        return gameActivities()
-            .filter { it.activityInfo.packageName in packageNames }
+        if (packageNames.isEmpty()) return emptyList()
+        return gameActivities(onlyPackages = packageNames)
             .map { resolveInfo -> resolveInfo.toAppInfo() }
             .distinctBy { it.packageName }
             .sortedByLabel()
     }
 
-    private fun gameActivities(): List<ResolveInfo> {
-        return getLaunchableActivities()
+    private fun gameActivities(onlyPackages: Set<String>? = null): List<ResolveInfo> {
+        val homeLaunchers = getHomeLauncherPackages()
+        val selfPackage = context.packageName
+        val launchable = getLaunchableActivities()
             .filter { resolveInfo ->
-                val applicationInfo = resolveInfo.activityInfo.applicationInfo
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    applicationInfo.category == ApplicationInfo.CATEGORY_GAME
-                } else {
-                    @Suppress("DEPRECATION")
-                    applicationInfo.flags and ApplicationInfo.FLAG_IS_GAME != 0
-                }
+                val packageName = resolveInfo.activityInfo.packageName
+                packageName != selfPackage && (onlyPackages == null || packageName in onlyPackages)
             }
-            .filterNot { resolveInfo -> EmulatorApps.isEmulatorOrFrontend(resolveInfo.activityInfo.packageName) }
+        return launchable
+            .groupBy { it.activityInfo.packageName }
+            .values
+            .mapNotNull { activities ->
+                val primary = activities.first()
+                if (isDetectedGame(primary, activities, homeLaunchers)) primary else null
+            }
+    }
+
+    private fun isDetectedGame(
+        primary: ResolveInfo,
+        activities: List<ResolveInfo>,
+        homeLaunchers: Set<String>
+    ): Boolean {
+        val packageName = primary.activityInfo.packageName
+        val appInfo = primary.activityInfo.applicationInfo
+        val label = loadCleanLabel(primary)
+        val category = appInfo.toAppCategory()
+        @Suppress("DEPRECATION")
+        val hasLegacyGameFlag = (appInfo.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+        val isSystemApp = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val isHomeLauncher = packageName in homeLaunchers
+        val activityNames = activities.mapTo(mutableSetOf()) { it.activityInfo.name.orEmpty() }
+
+        val baseCandidate = AppCandidate(
+            packageName = packageName,
+            label = label,
+            activityNames = activityNames,
+            category = category,
+            hasLegacyGameFlag = hasLegacyGameFlag,
+            isSystemApp = isSystemApp,
+            isHomeLauncher = isHomeLauncher
+        )
+
+        if (GameDetector.isDefinitelyExcluded(baseCandidate)) return false
+
+        if (GameDetector.isExplicitGame(baseCandidate)) {
+            val nativeLibs = ApkGameSignals.readNativeLibraryNames(appInfo)
+            return !GameDetector.hasEmulatorNativeLibrary(nativeLibs)
+        }
+
+        if (!GameDetector.canUseHeuristicDetection(baseCandidate)) return false
+
+        if (GameDetector.hasGameEngineActivity(activityNames)) {
+            val nativeLibs = ApkGameSignals.readNativeLibraryNames(appInfo)
+            return !GameDetector.hasEmulatorNativeLibrary(nativeLibs)
+        }
+
+        val metaDataKeys = readMetaDataKeys(packageName)
+        val nativeLibs = ApkGameSignals.readNativeLibraryNames(appInfo)
+        return GameDetector.isGame(
+            baseCandidate.copy(
+                metaDataKeys = metaDataKeys,
+                nativeLibraries = nativeLibs
+            )
+        )
+    }
+
+    private fun getHomeLauncherPackages(): Set<String> {
+        val pm = context.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = if (Build.VERSION.SDK_INT >= 33) {
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.queryIntentActivities(intent, 0)
+        }
+        return resolved.mapTo(mutableSetOf()) { it.activityInfo.packageName }
+    }
+
+    private fun readMetaDataKeys(packageName: String): Set<String> {
+        val pm = context.packageManager
+        val appInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                pm.getApplicationInfo(
+                    packageName,
+                    PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            }
+        }.getOrNull() ?: return emptySet()
+        return appInfo.metaData?.keySet()?.toSet().orEmpty()
+    }
+
+    private fun ApplicationInfo.toAppCategory(): AppCategory {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return AppCategory.UNDEFINED
+        return when (category) {
+            ApplicationInfo.CATEGORY_GAME -> AppCategory.GAME
+            ApplicationInfo.CATEGORY_UNDEFINED -> AppCategory.UNDEFINED
+            else -> AppCategory.OTHER
+        }
     }
 
     private fun getLaunchableActivities(): List<ResolveInfo> {

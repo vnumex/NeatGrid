@@ -504,7 +504,7 @@ fun ChooseTypeLayout(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Find installed apps marked as games and choose which ones to keep.",
+                        text = "Find installed games on your device and choose which ones to keep.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

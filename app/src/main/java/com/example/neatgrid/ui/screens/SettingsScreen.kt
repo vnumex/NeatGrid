@@ -307,7 +307,7 @@ fun SettingsScreen(
                     .padding(start = 8.dp)
                     .clickable { onDetectInstalledGames() },
                 headlineContent = { Text(text = "Detect Installed Games", fontWeight = FontWeight.SemiBold) },
-                supportingContent = { Text(text = "Import installed apps marked as games by Android") }
+                supportingContent = { Text(text = "Scan installed apps for games, skipping emulators and game tools") }
             )
             HorizontalDivider( modifier = Modifier.padding(vertical = 8.dp) )
 
